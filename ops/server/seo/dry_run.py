@@ -38,7 +38,7 @@ def fetch(url):
     return subprocess.run(['curl', '-s', '--max-time', '30', '-A', UA, url], capture_output=True).stdout
 
 
-def build(tmp):
+def build(tmp, redirected=()):
     web, opt = tmp / 'web', tmp / 'opt'
     web.mkdir(); opt.mkdir()
     sm = fetch(SITE + '/sitemap.xml').decode('utf-8')
@@ -51,6 +51,19 @@ def build(tmp):
         dst.write_bytes(fetch(u))
     for name in ('robots.txt', 'llms.txt', 'llms-full.txt'):
         (web / name).write_bytes(fetch(f'{SITE}/{name}'))
+    # Merged articles are out of the sitemap, but their pages stay on the
+    # server until their URL forwards: seed the ones that still serve an
+    # article, so the run covers what the publisher does with them.
+    for slug in redirected:
+        dst = web / 'blog' / slug / 'index.html'
+        if dst.exists():
+            SEEDED.append(slug)
+            continue
+        body = fetch(f'{SITE}/blog/{slug}/')
+        if b'article:published_time' in body:
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.write_bytes(body)
+            SEEDED.append(slug)
     q = json.load(open(REPO / 'ops/server/seo/queue.json'))
     live = {pathlib.Path(u.rstrip('/')).name for u in urls if '/blog/' in u}
     for x in q:                      # the repo queue is a stale snapshot
@@ -79,7 +92,7 @@ def main(days=3):
     spec = importlib.util.spec_from_file_location('pub', REPO / 'ops/server/seo/publish.py')
     m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
     with tempfile.TemporaryDirectory() as t:
-        tmp = pathlib.Path(t); web, opt, n = build(tmp)
+        tmp = pathlib.Path(t); web, opt, n = build(tmp, m.REDIRECTED)
         shipped = {}
         if RELEASE:
             subprocess.run(['node', str(REPO / 'scripts/package-static.mjs'), str(tmp / 'release')], check=True)
@@ -159,9 +172,25 @@ def main(days=3):
                 problems.append(f'{k}: homeCard but no link on /en/')
         if ehome.count('<section id="guides"') != 1 or 'application/ld+json' not in ehome:
             problems.append('/en/ guides section or schema damaged')
+        # Merged articles: each seeded page now forwards to its target (the
+        # scratch run sees the live URL answer 200, as the server does), and
+        # nothing on the site links or lists the old URL any more.
+        print('merged articles seeded:', SEEDED)
+        everything = {str(f.relative_to(web)): f.read_text(encoding='utf-8', errors='ignore')
+                      for f in list(web.rglob('index.html')) + [web / 'sitemap.xml', web / 'llms.txt',
+                                                                 web / 'llms-full.txt', web / 'blog' / 'feed.xml']
+                      if f.exists()}
+        for slug in SEEDED:
+            pg = web / 'blog' / slug / 'index.html'
+            if not pg.exists() or pg.read_text(encoding='utf-8') != m.redirect_stub(slug):
+                problems.append(f'{slug}: merged article still serves its old page')
+            for rel, body in everything.items():
+                if rel != f'blog/{slug}/index.html' and f'/blog/{slug}/' in body:
+                    problems.append(f'{slug}: still referenced by {rel}')
         if RELEASE:
             legacy = [p.parent.name for p in (web / 'blog').glob('*/index.html')
-                      if not m.is_redesigned(p.read_text(encoding='utf-8'))]
+                      if not m.is_redesigned(p.read_text(encoding='utf-8'))
+                      and m.REDIRECT_STUB_MARK not in p.read_text(encoding='utf-8')]
             if legacy:
                 problems.append(f'{len(legacy)} articles not in the redesign template: {legacy[:5]}')
             for f, before in shipped.items():
@@ -181,6 +210,7 @@ def main(days=3):
         return 1 if problems else 0
 
 
+SEEDED = []
 RELEASE = '--release' in sys.argv
 if RELEASE:
     sys.argv.remove('--release')

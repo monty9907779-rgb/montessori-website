@@ -407,12 +407,11 @@ NOINDEX_SLUGS = frozenset({
     'prekg-for-4-year-old-jeddah-montessori',
 })
 
-# Blog pages whose search intent the homepage already wins ("حضانة حي
-# الفيصلية جدة" etc. rank 2-4 on /). They stay live for readers and AI
-# assistants but point their canonical at the homepage and leave the sitemap.
+# Blog pages whose search intent another page already wins. They stay live for
+# readers and AI assistants but point their canonical at that page and leave
+# the sitemap. (The two Al-Faisaliyah guides that pointed at the homepage are
+# in REDIRECTED since 2026-12-07: Google kept ranking them instead of «/».)
 CANONICAL_TO = {
-    'nursery-al-faisaliyah-jeddah': '/',
-    'montessori-nursery-faisaliyah-jeddah-details': '/',
     # SEO plan 2026-10-02, appendix B: pairs of articles that answer the same
     # search with the same target keyword. The weaker one stays live for
     # readers but points its canonical at the kept article and leaves the
@@ -445,9 +444,12 @@ CANONICAL_TO = {
     'geo-montessori-nursery-jeddah-brand-answers': '/',
 }
 
-# Slugs nginx 301-redirects to another article (ops/nginx/montessori-ksa.conf).
-# A redirecting URL must not sit in the sitemap (Search Console: "Page with
-# redirect"), be linked from the blog index or related cards, or be published.
+# Merged articles: each URL forwards to another page. nginx has the 301 rules
+# (ops/nginx/montessori-ksa.conf) and retire_redirected_page() puts an
+# instant-redirect page at the URL, so it forwards even while the rules are
+# missing on the server. A redirecting URL must not sit in the sitemap (Search
+# Console: "Page with redirect"), be linked from the blog index or related
+# cards, or be published.
 REDIRECTED = {
     'questions-before-nursery-registration-jeddah': 'nursery-registration-documents-jeddah',
     # Queued as a new guide in #87 and folded into infant-nursery-jeddah
@@ -466,7 +468,72 @@ REDIRECTED = {
     'safe-educational-nursery-options-jeddah': 'best-montessori-nursery-jeddah',
     'safe-educational-nursery-jeddah-options': 'best-montessori-nursery-jeddah',
     'best-quality-price-nursery-jeddah': 'nursery-prices-jeddah',
+    # 2026-12-07, Search Console (28 days to 5 Dec): three articles competed
+    # with the homepage for its own searches and Google showed them instead
+    # of it. nursery-jeddah: «حضانة جدة» / «حضانة اطفال جدة» at position 29-56
+    # with 0 clicks in 56 days, while «/» sat at 11-12 for the same searches.
+    # The two Al-Faisaliyah guides carried rel=canonical to «/» since October
+    # and were still indexed on their own (the "details" one at position 30
+    # for «حضانة حي الفيصلية», where «/» used to be 2-5). A value starting
+    # with «/» is a site path, not an article slug: these go to the homepage.
+    'nursery-jeddah': '/',
+    'nursery-al-faisaliyah-jeddah': '/',
+    'montessori-nursery-faisaliyah-jeddah-details': '/',
 }
+
+
+def redirect_path(slug):
+    """Site path a REDIRECTED slug is sent to: another article, or a page
+    path such as «/» when the value starts with a slash."""
+    target = REDIRECTED[slug]
+    return target if target.startswith('/') else '/blog/%s/' % target
+
+
+# /blog/ features three big cards. When a featured article is retired its big
+# card goes to the article named here: the guide Google itself ranks for
+# «حضانة اطفال جدة» / «أفضل حضانة في جدة», which only four pages linked.
+FEATURED_SWAP = {'nursery-jeddah': 'top-rated-nursery-kindergarten-jeddah'}
+
+
+def drop_blog_ld_posts(text, slugs):
+    """Blog JSON-LD on /blog/: drop the blogPost entries of retired articles
+    (the block still listed best-nurseries-jeddah-2026 a month after its merge)."""
+    urls = {'%s/blog/%s/' % (SITE, s) for s in slugs}
+    def fix(m):
+        try:
+            d = json.loads(m.group(1))
+        except ValueError:
+            return m.group(0)
+        if not isinstance(d, dict) or d.get('@type') != 'Blog' or not isinstance(d.get('blogPost'), list):
+            return m.group(0)
+        kept = [p for p in d['blogPost'] if not (isinstance(p, dict) and p.get('url') in urls)]
+        if len(kept) == len(d['blogPost']):
+            return m.group(0)
+        d['blogPost'] = kept
+        return ('<script type="application/ld+json">'
+                + json.dumps(d, ensure_ascii=False, separators=(',', ':')) + '</script>')
+    return re.sub(r'<script type="application/ld\+json">(.*?)</script>', fix, text, flags=re.S)
+
+
+def retire_index_cards(text):
+    """/blog/: drop the card of a redirected article (its target already has
+    one) and of a canonicalised duplicate (a link to it sends readers and
+    crawl to a page Google folds into another), and the same entries of the
+    Blog JSON-LD."""
+    gone = list(REDIRECTED) + list(CANONICAL_TO)
+    # A featured (big) card of a retired article goes to the article that
+    # now answers that search, built from that article's own card.
+    for old, new in FEATURED_SWAP.items():
+        big = re.search(r'<a class="bcard bcard--big" href="/blog/%s/">.*?</a>' % re.escape(old), text, re.S)
+        if not big:
+            continue
+        card = re.search(r'<a class="bcard" href="/blog/%s/">(.*?)</a>' % re.escape(new), text, re.S)
+        repl = '<a class="bcard bcard--big" href="/blog/%s/">%s</a>' % (new, card.group(1)) if card and new not in gone else ''
+        text = text[:big.start()] + repl + text[big.end():]
+    for old in gone:
+        text = re.sub(r'<a class="bcard(?: bcard--big)?" href="/blog/%s/">.*?</a>' % re.escape(old), '', text, flags=re.S)
+    return drop_blog_ld_posts(text, gone)
+
 
 # Public utility pages that are not content: kept out of the sitemap.
 SITEMAP_EXCLUDE = ('/wa/',)
@@ -2343,6 +2410,15 @@ INLINE_LINKS = [
     ('حضانة اطفال جدة', '/'),
     ('حضانة مونتيسوري في جدة', '/'),
     ('حضانة في جدة', '/'),
+    # 2026-12-07: 119 of 147 live articles still linked home as the bare brand
+    # name, because that is how the text mentions us. The mention is nearly
+    # always followed by the district and the city, so the anchor now takes
+    # them in («روضة كوكب الطفل الحر في حي الفيصلية بجدة») and tells search
+    # engines where the homepage's nursery is, not only what it is called.
+    ('روضة كوكب الطفل الحر في حي الفيصلية بجدة', '/'),
+    ('روضة كوكب الطفل الحر بحي الفيصلية في جدة', '/'),
+    ('روضة كوكب الطفل الحر بحي الفيصلية بجدة', '/'),
+    ('روضة كوكب الطفل الحر في جدة', '/'),
     ('روضة كوكب الطفل الحر', '/'),
     # pillar pages next, so they collect the most contextual links
     ('روضة أطفال في جدة', 'kindergarten-rawda-jeddah'),
@@ -2700,8 +2776,8 @@ def canonical_links(html):
     live site the old URL serves a duplicate whose canonical points there."""
     for slug, target in CANONICAL_TO.items():
         html = html.replace('href="/blog/%s/"' % slug, 'href="%s"' % target)
-    for slug, target in REDIRECTED.items():
-        html = html.replace('href="/blog/%s/"' % slug, 'href="/blog/%s/"' % target)
+    for slug in REDIRECTED:
+        html = html.replace('href="/blog/%s/"' % slug, 'href="%s"' % redirect_path(slug))
     return html.replace('href="/blog/#activities"', 'href="/blog/#dev"')
 
 
@@ -2820,7 +2896,7 @@ def _render_article_redesign(a, iso, d, allslugs, titles):
 def render_article(a, iso, d, allslugs, titles):
     if redesign_ready():
         return _render_article_redesign(a, iso, d, allslugs, titles)
-    return _render_article_legacy(a, iso, d, allslugs, titles)
+    return canonical_links(_render_article_legacy(a, iso, d, allslugs, titles))
 
 def announce_rewrites(q, today):
     """Rewritten articles changed in place: bump their sitemap <lastmod> so
@@ -3743,10 +3819,12 @@ def repair_static_site():
             text = text.replace('<a class="dl" href="#programs" data-close>برامجنا</a>',
                                 '<a class="dl" href="#programs" data-close>برامجنا</a>\n  <a class="dl" href="#fees" data-close>الرسوم والتسجيل</a>', 1)
         # Footer: the pillar pages, linked from the homepage.
-        if '<a href="/blog/nursery-jeddah/">حضانة في جدة</a>' not in text:
+        # (nursery-jeddah was the first link here until it was merged into
+        # the homepage on 2026-12-07; the districts hub takes its place.)
+        if '<a href="/blog/jeddah-nurseries-districts-guide/">حضانات جدة بالأحياء</a>' not in text:
             text = text.replace(
                 '<a href="/blog/">المدوّنة</a><a href="#gallery">لحظاتنا</a>',
-                '<a href="/blog/">المدوّنة</a><a href="/blog/nursery-jeddah/">حضانة في جدة</a>'
+                '<a href="/blog/">المدوّنة</a><a href="/blog/jeddah-nurseries-districts-guide/">حضانات جدة بالأحياء</a>'
                 '<a href="/blog/nursery-prices-jeddah/">الرسوم</a>'
                 '<a href="/blog/nursery-registration-documents-jeddah/">التسجيل</a>'
                 '<a href="/blog/what-is-montessori-method/">منهج مونتيسوري</a>'
@@ -3862,15 +3940,7 @@ a.seo-card:hover b{color:var(--clay-600)}
         en = f'{SITE}/en/privacy/'
         tags = f'<link rel="alternate" hreflang="ar" href="{ar}"/><link rel="alternate" hreflang="en" href="{en}"/><link rel="alternate" hreflang="x-default" href="{ar}"/>'
         return text[:canonical.end()] + tags + text[canonical.end():]
-    def fix_redirect_links(text):
-        # drop the redirected article's card; its target already has one.
-        # Same for a canonicalised duplicate: its canonical target has the
-        # card, and a link to the duplicate sends readers and crawl to a
-        # page Google folds into another.
-        for old in list(REDIRECTED) + list(CANONICAL_TO):
-            text = re.sub(r'<a class="bcard" href="/blog/%s/">.*?</a>' % re.escape(old), '', text, flags=re.S)
-        return text
-    _patch_file(ROOT/'blog'/'index.html', fix_redirect_links)
+    _patch_file(ROOT/'blog'/'index.html', retire_index_cards)
     # /wa/ declared its own LocalBusiness (url /wa/, no @id): a second,
     # thinner entity for the same nursery. Fold it into the business node.
     def unify_wa_business(text):
@@ -4176,10 +4246,10 @@ HOME_SUMMARY = {
     False: ('<section id="summary" class="k-sec" aria-labelledby="summary-title">\n'
             '  <div class="k-wrap">\n    <div class="k-head">\n      <span class="k-kicker">باختصار</span>\n'
             '      <h2 id="summary-title">ما هي روضة كوكب الطفل الحر؟</h2>\n'
-            '      <p>روضة كوكب الطفل الحر حضانة وروضة بمنهج مونتيسوري في حي الفيصلية بجدة، على شارع محمد عبدالكريم، '
-            'تستقبل الأطفال من ٣ إلى ٥ سنوات في مستويين: المستوى الأول (٣–٤ سنوات) والمستوى الثاني (٤–٥ سنوات)، '
+            '      <p>روضة كوكب الطفل الحر روضة أطفال وحضانة بمنهج مونتيسوري في حي الفيصلية بجدة، على شارع محمد عبدالكريم، '
+            'تستقبل الأطفال من ٣ إلى ٥ سنوات في مستويين من رياض الأطفال: المستوى الأول (٣–٤ سنوات) والمستوى الثاني (٤–٥ سنوات)، '
             'إضافةً إلى برنامج صيفي. الدوام من الأحد إلى الخميس من 08:00 حتى 13:00. يتعلّم الطفل العربية الفصحى '
-            'والإنجليزية والقرآن في بيئة مُعدّة بأدوات حسّية بمقاس يديه، مع فريق خبرته أكثر من ١٠ سنوات في الطفولة المبكرة. '
+            'والإنجليزية والقرآن في بيئة مُعدّة بأدوات حسّية بمقاس يديه. '
             'تُحدَّد الرسوم حسب عمر الطفل وعدد الأيام وساعات الدوام وتُشارَك عند الطلب، ويمكن حجز زيارة لمشاهدة الفصول '
             'قبل التسجيل عبر واتساب <bdi dir="ltr">+966541558173</bdi>.</p>\n'
             '    </div>\n  </div>\n</section>\n\n'),
@@ -4189,8 +4259,8 @@ HOME_SUMMARY = {
            '      <p>Kawkab Al-Tifl Al-Hurr is a Montessori nursery and kindergarten in the Al-Faisaliyah district of Jeddah, '
            'on Mohammed Abdulkarim Street. It welcomes children aged 3 to 5 in two levels, KG1 (ages 3–4) and KG2 (ages 4–5), '
            'plus a summer program. It is open Sunday to Thursday, 08:00 to 13:00. Children learn Modern Standard Arabic, '
-           'English and Quran in a prepared environment with hands-on, child-sized materials, guided by a team with more than '
-           '10 years in early childhood education. Fees depend on the child\'s age, the number of days and the hours chosen, '
+           'English and Quran in a prepared environment with hands-on, child-sized materials. '
+           'Fees depend on the child\'s age, the number of days and the hours chosen, '
            'and are shared on request; families can book a visit to see the classrooms before registering via WhatsApp '
            'at +966541558173.</p>\n'
            '    </div>\n  </div>\n</section>\n\n'),
@@ -4235,6 +4305,63 @@ def home_geo_extras(text, english, root=None):
     if link not in body and nav in body and ((root or ROOT) / page).is_file():
         body = body.replace(nav, nav + '\n        ' + link, 1)
     return head + sep + body if sep else text
+
+# ── Homepage fixes of the 2026-12-07 audit (Search Console + Ubersuggest) ──
+# Exact-string patches, each a no-op once applied: the live homepages only
+# change through this job, and public/ carries the same text for the next
+# full release.
+HOME_SEO_1207 = {
+    False: [
+        # Street number and postal code in the schema, as on the Maps listing
+        # (public/ has them since #127; the live page never received them).
+        ('"streetAddress": "شارع محمد عبدالكريم، حي الفيصلية",',
+         '"streetAddress": "8603 شارع محمد عبدالكريم، حي الفيصلية",\n    "postalCode": "23447",'),
+        # The names the Maps listing and AI assistants use for us, so the
+        # site, the listing and the answers resolve to one entity.
+        ('"روضة كوكب الطفل", "Kawkab Al-Tifl Al-Hurr", "Kawkab Al-Tifl"],',
+         '"روضة كوكب الطفل", "Kawkab Al-Tifl Al-Hurr", "Kawkab Al-Tifl", '
+         '"Montessori روضة كوكب الطفل الحر", "Kawkab Al-Tifl Al-Hurr Montessori Kindergarten"],'),
+        # The page sat at 14-15 for «روضة اطفال جدة» and «رياض اطفال جدة»
+        # and said neither «روضة أطفال» nor «رياض الأطفال» in its summary.
+        ('<p>روضة كوكب الطفل الحر حضانة وروضة بمنهج مونتيسوري في حي الفيصلية بجدة، على شارع محمد عبدالكريم، '
+         'تستقبل الأطفال من ٣ إلى ٥ سنوات في مستويين: المستوى الأول',
+         '<p>روضة كوكب الطفل الحر روضة أطفال وحضانة بمنهج مونتيسوري في حي الفيصلية بجدة، على شارع محمد عبدالكريم، '
+         'تستقبل الأطفال من ٣ إلى ٥ سنوات في مستويين من رياض الأطفال: المستوى الأول'),
+        # The footer gave our own search term («حضانة في جدة») to a weaker
+        # article, now merged into this page; the link goes to the districts hub.
+        ('<a href="/blog/nursery-jeddah/">حضانة في جدة</a>',
+         '<a href="/blog/jeddah-nurseries-districts-guide/">حضانات جدة بالأحياء</a>'),
+        # the same link after canonical_links() (server-apply.sh runs it on
+        # the homepage) has pointed it at «/»: a link from the page to itself
+        ('<a href="/">حضانة في جدة</a>',
+         '<a href="/blog/jeddah-nurseries-districts-guide/">حضانات جدة بالأحياء</a>'),
+    ],
+    True: [
+        ('"streetAddress": "Mohammed Abdulkarim St, Al Faisaliyyah District",',
+         '"streetAddress": "8603 Mohammed Abdulkarim St, Al Faisaliyyah District",\n    "postalCode": "23447",'),
+        ('"Kawkab Al Tifl Al Hur", "كوكب الطفل الحر"],',
+         '"Kawkab Al Tifl Al Hur", "كوكب الطفل الحر", '
+         '"Kawkab Al-Tifl Al-Hurr Montessori Kindergarten", "Montessori روضة كوكب الطفل الحر"],'),
+    ],
+}
+# «…في جدة<span class="k-h1-sub">روضة…»: with no space the heading's text
+# reads «جدةروضة» / «JeddahKawkab» to anything that takes it as text. The
+# sub-line is display:block, so the space changes nothing on screen.
+_H1_SUB_RE = re.compile(r'(?<=[^\s>])<span class="k-h1-sub">')
+
+def home_seo_fixes(text, english):
+    for old, new in HOME_SEO_1207[english]:
+        if old in text:
+            text = text.replace(old, new, 1)
+    return _H1_SUB_RE.sub(' <span class="k-h1-sub">', text, count=1)
+
+def footer_link_fix(text):
+    """The footer link of the merged «حضانة في جدة» guide, on a static page
+    that shares the homepage footer (/about/)."""
+    new = '<a href="/blog/jeddah-nurseries-districts-guide/">حضانات جدة بالأحياء</a>'
+    for old in ('<a href="/blog/nursery-jeddah/">حضانة في جدة</a>', '<a href="/">حضانة في جدة</a>'):
+        text = text.replace(old, new)
+    return text
 
 def ensure_about_in_sitemap(today):
     """List the about pages (installed by self-update.sh) in the sitemap."""
@@ -4349,11 +4476,14 @@ def ensure_index_cards(q):
 def repair_published_articles(q, today):
     titles={x.get('slug',''):{'title':x.get('title',''),'cat':x.get('cat','dev'),'pub':bool(x.get('published')),'rw':x.get('rewritten')} for x in q}
     allslugs=set(titles)
+    # every merged article, also one this queue does not hold: its page is
+    # on disk either way and must stop serving as a duplicate
+    for slug in REDIRECTED:
+        retire_redirected_page(slug)
     for a in q:
         if not a.get('published') or not a.get('slug'):
             continue
         if a['slug'] in REDIRECTED:
-            retire_redirected_page(a['slug'])
             continue
         d=article_date(a, today)
         art_dir=ROOT/'blog'/a['slug']
@@ -4362,25 +4492,69 @@ def repair_published_articles(q, today):
             render_article(a, d.isoformat(), d, allslugs | set(a.get('related') or []), titles),
             encoding='utf-8')
 
-def retire_redirected_page(slug):
-    """Remove a merged article's page from disk once nginx 301s its URL.
+REDIRECT_STUB_MARK = '<!--redirect-stub-->'
 
-    The page is only taken down after the live URL is confirmed to redirect,
-    so a missing or failed nginx rule leaves the old page serving instead of
-    a 404. The file is kept in /opt/seo/retired/ in case it is needed again."""
-    page = ROOT/'blog'/slug/'index.html'
-    if not page.exists() or not shadowing_redirect(slug):
-        return
+def redirect_stub(slug):
+    """A page that sends a merged article's URL to its target on its own.
+
+    2026-12-07: a month after the 2026-11-04 merge its seven URLs still
+    answered 200 with their own canonical, out of the sitemap and with no
+    internal links, and Search Console kept showing two of them: the merge
+    was half done. The 301 rules that server-apply.sh adds to nginx at 04:40
+    are taken out again at 06:00 by the security scan, which restores the
+    nginx file from its tamper baseline (scripts/deploy-static.py,
+    refresh_tamper_baseline), so the redirect lived 80 minutes a day.
+    An instant meta refresh plus rel=canonical is read by Google as a
+    permanent redirect and needs no web-server rule."""
+    target = SITE + redirect_path(slug)
+    return ('<!doctype html>\n<html lang="ar" dir="rtl"><head>\n<meta charset="utf-8"/>' + REDIRECT_STUB_MARK + '\n'
+            '<meta name="viewport" content="width=device-width, initial-scale=1"/>\n'
+            '<title>انتقلت هذه الصفحة | روضة كوكب الطفل الحر</title>\n'
+            f'<link rel="canonical" href="{target}"/>\n'
+            f'<meta http-equiv="refresh" content="0; url={target}"/>\n'
+            '</head><body>\n'
+            # the age range keeps the page clean for facts.audit_dir, which
+            # wants it on every page under /blog/
+            '<p>انتقلت هذه الصفحة إلى صفحة أحدث في موقع روضة كوكب الطفل الحر بجدة (للأطفال من ٣ إلى ٥ سنوات). '
+            f'<a href="{target}">تابعي القراءة من هنا</a>.</p>\n'
+            '</body></html>\n')
+
+def _keep_retired_copy(slug, page):
+    """Keep the article's last real page in /opt/seo/retired/ (never a stub).
+    The article itself stays in queue.json, so a failed copy loses nothing."""
     try:
+        data = page.read_bytes()
+        if REDIRECT_STUB_MARK.encode('utf-8') in data:
+            return
         keep = OPT/'retired'/slug
         keep.mkdir(parents=True, exist_ok=True)
-        (keep/'index.html').write_bytes(page.read_bytes())
-        page.unlink()
-        try:
-            page.parent.rmdir()
-        except OSError:
-            pass
-        log(f"retired {slug}: page removed, URL 301s to {REDIRECTED[slug]}")
+        (keep/'index.html').write_bytes(data)
+    except Exception as ex:
+        log(f"retired copy of {slug} not kept: {ex}")
+
+def retire_redirected_page(slug):
+    """Replace a merged article's page by redirect_stub(), so its URL forwards
+    to the target whether or not nginx redirects it at that moment.
+
+    The page is never deleted. It used to be removed once the live URL was
+    seen to 301; with the nginx rule coming and going every day (see
+    redirect_stub) that would leave the URL answering 404 for most of the day.
+    A page an earlier run did remove gets its stub back. A slug that never
+    had a page is left alone. The last real page is kept in /opt/seo/retired/."""
+    page = ROOT/'blog'/slug/'index.html'
+    kept = OPT/'retired'/slug/'index.html'
+    try:
+        if not page.exists() and not kept.exists():
+            return
+        stub = redirect_stub(slug)
+        if page.exists():
+            if page.read_text(encoding='utf-8', errors='ignore') == stub:
+                return
+            _keep_retired_copy(slug, page)
+        else:
+            page.parent.mkdir(parents=True, exist_ok=True)
+        page.write_text(stub, encoding='utf-8')
+        log(f"retired {slug}: page now forwards to {redirect_path(slug)}")
     except Exception as ex:
         log(f"retire {slug} failed: {ex}")
 
@@ -4401,6 +4575,10 @@ def shadowing_redirect(slug):
             return None
 
     opener = urllib.request.build_opener(_NoRedirect)
+    # Same agent as the health check: Cloudflare answers 403 to the default
+    # Python one, so this check read every URL as "no redirect" and neither
+    # the publish gate nor retire_redirected_page ever saw a live 301.
+    opener.addheaders = list(_opener.addheaders)
     try:
         with opener.open(req, timeout=10) as resp:
             code, target = resp.status, resp.headers.get('Location')
@@ -4656,7 +4834,8 @@ def main():
     _home_before = [(ROOT/f).read_text(encoding='utf-8') if (ROOT/f).exists() else '' for f in ('index.html', 'en/index.html')]
     repair_static_site()
     for _f, _en in (('index.html', False), ('en/index.html', True)):
-        _patch_file(ROOT/_f, lambda t, e=_en: home_geo_extras(t, e))
+        _patch_file(ROOT/_f, lambda t, e=_en: home_seo_fixes(home_geo_extras(t, e), e))
+    _patch_file(ROOT/'about'/'index.html', footer_link_fix)
     ensure_about_in_sitemap(today)
     _bump_home_lastmod(_home_before, today)
     refresh_index_cards(q)
