@@ -3984,7 +3984,7 @@ a.seo-card:hover b{color:var(--clay-600)}
 <h2>What you will find in these guides</h2>
 <p>Choosing childcare in a city the size of Jeddah raises the same questions for almost every family: which option suits a two-year-old, what a Montessori classroom actually looks like, how fees are calculated, and how to make the first weeks calm for a child who has never been away from home. The guides below answer those questions in plain English, drawing on our work with children in our Al Faisaliyyah nursery.</p>
 <ul>
-<li><a href="/en/blog/nursery-in-jeddah/">Nursery in Jeddah</a>: how to compare nurseries, the questions worth asking on a visit, and the signs of a safe, well-run setting.</li>
+<li><a href="/en/blog/nursery-in-jeddah/">How to choose a nursery</a>: how to compare nurseries, the questions worth asking on a visit, and the signs of a safe, well-run setting.</li>
 <li><a href="/en/blog/daycare-in-jeddah/">Daycare in Jeddah</a>: full-day and half-day options, and what to check about supervision, hygiene and communication with parents.</li>
 <li><a href="/en/blog/kindergarten-in-jeddah/">Kindergarten in Jeddah</a>: the official stage names (Pre-KG for ages 2 to 3, KG1 for 3 to 4, KG2 for 4 to 5), what each year focuses on, and how school readiness is built.</li>
 <li><a href="/en/blog/montessori-nursery-jeddah-guide/">Montessori nursery guide</a>: the prepared environment, the role of the guide, practical life and sensorial work, and how Arabic, English and Quran fit into a Montessori morning.</li>
@@ -4724,7 +4724,7 @@ def render_en_page(slug, e, template, published, modified, entries):
             f'  </header>\n  <div class="article__body">\n'
             f'{figure}\n'
             f'{e["bodyHtml"]}\n  </div>\n  {faq_html}\n'
-            f'  <aside class="cta-card"><div class="cta-card__glow"></div><h2>{H.escape(cta_h)}</h2><p>Kawkab Al-Tifl Al-Hurr Kindergarten in Al Faisaliyyah, Jeddah &mdash; the authentic Montessori method with Arabic and English. Book a tour and see our prepared environment for yourself.</p><div class="cta-card__btns"><a class="btn btn--primary btn--lg" href="/en/#register">Book a Visit</a><a class="btn btn--soft btn--lg" href="https://wa.me/966541558173" target="_blank" rel="noopener">Chat on WhatsApp</a></div></aside>\n'
+            f'  <aside class="cta-card"><div class="cta-card__glow"></div><h2>{H.escape(cta_h)}</h2><p><a href="/en/">Kawkab Al-Tifl Al-Hurr Kindergarten in Al Faisaliyyah, Jeddah</a> &mdash; the authentic Montessori method with Arabic and English. Book a tour and see our prepared environment for yourself.</p><div class="cta-card__btns"><a class="btn btn--primary btn--lg" href="/en/#register">Book a Visit</a><a class="btn btn--soft btn--lg" href="https://wa.me/966541558173" target="_blank" rel="noopener">Chat on WhatsApp</a></div></aside>\n'
             f'  {rel_html}\n  </article>\n</main>')
     m1 = t.find('<main class="container article-wrap">'); m2 = t.find('</main>')
     if m1 < 0 or m2 < m1:
