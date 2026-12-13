@@ -319,6 +319,20 @@
   });
 
   /* ---- 7. parents form → https://odoo.montessori-ksa.com/register-visit ---- */
+  // Google Ads click id: remembered for 90 days so a visitor who lands from an ad and
+  // books on a later page or visit is still attributed. Storage may be blocked -> no-op.
+  function adClickId() {
+    var KEY = 'ns_gclid', TTL = 90 * 864e5, now = Date.now(), fromUrl = '', saved = null;
+    try { fromUrl = (/[?&]gclid=([A-Za-z0-9_-]{1,255})(?:&|#|$)/.exec(location.search) || [])[1] || ''; } catch (e) {}
+    try {
+      if (fromUrl) { localStorage.setItem(KEY, JSON.stringify({ v: fromUrl, t: now })); return fromUrl; }
+      saved = JSON.parse(localStorage.getItem(KEY) || 'null');
+      if (saved && saved.v && now - saved.t < TTL) return String(saved.v);
+    } catch (e) {}
+    return fromUrl;
+  }
+  adClickId(); // capture on landing, not only on submit
+
   var form = $('regform');
   if (form) {
     var msg = $('reg-msg'), btn = $('reg-submit');
@@ -349,10 +363,13 @@
       var child = form.elements.child_name.value.trim(), email = form.elements.parent_email.value.trim();
       form.elements.parent_phone.value = latinDigits(form.elements.parent_phone.value);
       btn.setAttribute('aria-busy', 'true'); btn.disabled = true; msg.textContent = T.sending;
+      var payload = new URLSearchParams(new FormData(form));
+      var gclid = adClickId();
+      if (gclid) payload.set('gclid', gclid);
       fetch(form.action, {
         method: 'POST', credentials: 'omit',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
-        body: new URLSearchParams(new FormData(form))
+        body: payload
       }).then(function (r) { return r.json(); }).then(function (x) {
         if (!x || !x.ok) throw { app: x && x.error };
         loadGA();
