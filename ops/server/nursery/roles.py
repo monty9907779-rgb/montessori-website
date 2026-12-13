@@ -3463,6 +3463,46 @@ class NurserySSO(http.Controller):
             headers=[('Content-Type', 'application/json'),
                      ('Access-Control-Allow-Origin', 'https://montessori-ksa.com')])
 
+    @http.route('/register-visit', type='http', auth='public', website=False,
+                methods=['POST'], csrf=False, sitemap=False)
+    def register_visit(self, **post):
+        """فورم الحجز في الصفحة الرئيسية (home-photos.js) → طلب ربط للمراجعة.
+
+        المسار ده كان موجود وضاع من النسخة المنشورة فبقى الفورم يرجّع 404.
+        بنفس قواعد /api/parent-signup (سقف 3 طلبات معلّقة لكل إيميل، ومنع تكرار
+        نفس الإيميل والطفل) ومعاها gclid من إعلانات جوجل لو وصل.
+        """
+        headers = [
+            ('Content-Type', 'application/json'),
+            ('Cache-Control', 'no-store'),
+            ('Access-Control-Allow-Origin', 'https://montessori-ksa.com'),
+        ]
+
+        def _reply(payload):
+            return request.make_response(json.dumps(payload), headers=headers)
+
+        parent = (post.get('parent_name') or '').strip()
+        email = (post.get('parent_email') or '').strip().lower()
+        phone = (post.get('parent_phone') or '').strip()
+        child = (post.get('child_name') or '').strip()
+        if not email or '@' not in email or not child or len(child) > 120:
+            return _reply({'ok': False, 'error': 'الإيميل واسم الطفل مطلوبين'})
+        Req = request.env['nursery.link.request'].sudo()
+        if Req.search_count([('parent_email', '=', email),
+                             ('state', '=', 'pending')]) >= 3:
+            return _reply({'ok': True, 'enrolled': False, 'child': child})
+        dup = Req.search([('parent_email', '=', email),
+                          ('child_name', '=', child),
+                          ('state', '=', 'pending')], limit=1)
+        req = dup or Req.create_from_site(parent[:120], email[:120],
+                                          phone[:40], child[:120])
+        # gclid مدخل خارجي — ننضّفه قبل التخزين
+        g = re.sub(r'[^A-Za-z0-9_-]', '', (post.get('gclid') or ''))[:255]
+        if g and not req.gclid:
+            req.sudo().write({'gclid': g})
+        return _reply({'ok': True, 'enrolled': bool(req.is_enrolled),
+                       'child': req.child_name})
+
 
 class NurseryRoles(http.Controller):
 
