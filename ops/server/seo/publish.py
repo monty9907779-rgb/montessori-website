@@ -3740,7 +3740,7 @@ def repair_static_site():
             _seo_cards([
                 ('/en/blog/kindergarten-in-jeddah/', 'Which stage is right for my child?', 'Pre-KG (ages 2 to 3), KG1 (3 to 4) and KG2 (4 to 5), and what each year focuses on'),
                 ('/en/blog/daycare-in-jeddah/', 'Half day or full day?', 'Our morning runs Sunday to Thursday, 08:00 to 13:00'),
-                ('/en/blog/nursery-in-jeddah/', 'How to compare nurseries', 'The questions to ask on a visit and the signs of a safe, well-run setting'),
+                ('/en/blog/nursery-in-jeddah/', 'How to choose a nursery in Jeddah', 'The questions to ask on a visit and the signs of a safe, well-run setting'),
                 ('/en/#register', 'Book a visit', 'Visits run Sunday to Thursday, 10:00 AM to 12:00 PM; message us on WhatsApp to pick a time'),
             ]))
 
@@ -4342,6 +4342,16 @@ HOME_SEO_1207 = {
         ('"Kawkab Al Tifl Al Hur", "كوكب الطفل الحر"],',
          '"Kawkab Al Tifl Al Hur", "كوكب الطفل الحر", '
          '"Kawkab Al-Tifl Al-Hurr Montessori Kindergarten", "Montessori روضة كوكب الطفل الحر"],'),
+        # «nursery in jeddah» fell from 8 to out of the top 100 between the
+        # 14 and 21 Dec 2026 snapshots. The footer linked the daycare and
+        # kindergarten guides but not the nursery one, and the only link to
+        # it on this page never said what the guide is about. «Choosing a…»
+        # keeps the bare «nursery in Jeddah» for this page's own H1.
+        ('<a href="/en/blog/">Guides</a><a href="/en/blog/daycare-in-jeddah/">',
+         '<a href="/en/blog/">Guides</a><a href="/en/blog/nursery-in-jeddah/">Choosing a nursery in Jeddah</a>'
+         '<a href="/en/blog/daycare-in-jeddah/">'),
+        ('<a href="/en/blog/nursery-in-jeddah/"><b>How to compare nurseries</b>',
+         '<a href="/en/blog/nursery-in-jeddah/"><b>How to choose a nursery in Jeddah</b>'),
     ],
 }
 # «…في جدة<span class="k-h1-sub">روضة…»: with no space the heading's text

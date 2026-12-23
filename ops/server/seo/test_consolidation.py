@@ -180,6 +180,15 @@ class Homepage(unittest.TestCase):
         self.assertNotIn('nursery-jeddah/', new)
         self.assertEqual(pub.home_seo_fixes(new, False), new)
 
+    def test_english_homepage_links_the_nursery_guide_by_topic(self):
+        old = ('<li><a href="/en/blog/nursery-in-jeddah/"><b>How to compare nurseries</b></a></li>'
+               '<a href="/en/blog/">Guides</a><a href="/en/blog/daycare-in-jeddah/">Daycare in Jeddah</a>')
+        new = pub.home_seo_fixes(old, True)
+        self.assertIn('<b>How to choose a nursery in Jeddah</b>', new)
+        self.assertIn('<a href="/en/blog/nursery-in-jeddah/">Choosing a nursery in Jeddah</a>'
+                      '<a href="/en/blog/daycare-in-jeddah/">', new)
+        self.assertEqual(pub.home_seo_fixes(new, True), new)
+
     def test_footer_link_already_rewritten_to_the_homepage_is_fixed_too(self):
         new = pub.home_seo_fixes('<a href="/blog/">المدوّنة</a><a href="/">حضانة في جدة</a>', False)
         self.assertEqual(new, '<a href="/blog/">المدوّنة</a>'
