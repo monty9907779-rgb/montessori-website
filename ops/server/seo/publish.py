@@ -4099,6 +4099,7 @@ a.seo-card:hover b{color:var(--clay-600)}
             if page.parent != en_blog:
                 changed = _patch_file(page, _legacy_only(lambda text, s=page.parent.name: en_photo_meta(text, s))) or changed
                 changed = _patch_file(page, lambda text, s=page.parent.name: en_pair_patch(text, s)) or changed
+                changed = _patch_file(page, en_age_fixes) or changed
                 if changed:
                     indexnow(f"{SITE}/en/blog/{page.parent.name}/")
 
@@ -4137,6 +4138,23 @@ def index_share_image(text, english, root=None):
         text = re.sub(r'(<meta property="og:image" content="[^"]*"\s*/?>)',
                       lambda m: m.group(1) + '<meta property="og:image:width" content="1200"/>'
                                              '<meta property="og:image:height" content="630"/>', text, count=1)
+    return text
+
+# /en/blog/nursery-in-jeddah/ told parents that children "from 1 year" thrive
+# and that they can start "whenever" ready, next to our 3 to 5 admission age.
+EN_AGE_FIXES = (
+    ('Younger children from 1 year can also thrive with small groups and close individual attention.',
+     'For younger children, look for small groups and close individual attention.'),
+    ('admits children aged 3 to 5, so you can start whenever your child is ready.',
+     'admits children aged 3 to 5, starting with KG1 (ages 3\u20134).'),
+    ('admits children aged 3 to 5, families can start whenever their child is ready rather than forcing a fixed timeline.',
+     'admits children aged 3 to 5, families can start with KG1 (ages 3\u20134) or join at KG2 (ages 4\u20135).'),
+)
+
+def en_age_fixes(text):
+    """Exact-string and idempotent; the visible FAQ and its JSON-LD change together."""
+    for old, new in EN_AGE_FIXES:
+        text = text.replace(old, new)
     return text
 
 def en_photo_meta(text, slug):

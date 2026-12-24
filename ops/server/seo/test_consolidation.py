@@ -189,6 +189,14 @@ class Homepage(unittest.TestCase):
                       '<a href="/en/blog/daycare-in-jeddah/">', new)
         self.assertEqual(pub.home_seo_fixes(new, True), new)
 
+    def test_english_nursery_guide_states_only_our_admission_ages(self):
+        shipped = (REPO_PUBLIC / 'en/blog/nursery-in-jeddah/index.html').read_text(encoding='utf-8')
+        self.assertEqual(pub.en_age_fixes(shipped), shipped)
+        for old, new in pub.EN_AGE_FIXES:
+            self.assertNotIn(old, shipped)
+            self.assertIn(new, shipped)
+            self.assertEqual(pub.en_age_fixes(old), new)
+
     def test_footer_link_already_rewritten_to_the_homepage_is_fixed_too(self):
         new = pub.home_seo_fixes('<a href="/blog/">المدوّنة</a><a href="/">حضانة في جدة</a>', False)
         self.assertEqual(new, '<a href="/blog/">المدوّنة</a>'
