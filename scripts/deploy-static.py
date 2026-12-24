@@ -85,6 +85,14 @@ def refresh_csp():
         additions = [source for source in sources if source not in value]
         if additions:
             policy = policy[:match.end()] + ' ' + ' '.join(additions) + policy[match.end():]
+    # Cloudflare injects an inline bot-detection script into every page. Its
+    # body changes per request, so no hash can allow it; Cloudflare copies the
+    # nonce it finds in this header onto the script it injects.
+    nonce = "'nonce-$request_id'"
+    if nonce not in policy:
+        policy, count = re.subn(r'\bscript-src ', 'script-src ' + nonce + ' ', policy)
+        if count != 1:
+            raise RuntimeError('Expected exactly one script-src directive')
     lines = ['# Generated exactly from the current canonical static release.']
     for group, hashes in parser.values.items():
         prefix = 'mk_csp_' + group + '_'
