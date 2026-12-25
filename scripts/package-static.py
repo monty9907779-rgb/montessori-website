@@ -23,7 +23,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 PUBLIC = ROOT / 'public'
-FIXED_ASSETS = ['app.js', 'app-admin.css', 'bot.css', 'bot.js', 'dashboard.css',
+FIXED_ASSETS = ['app.js', 'app-admin.css', 'blog.css', 'bot.css', 'bot.js', 'dashboard.css',
                 'fees-2026-2027.jpeg', 'og-home-2026-10.jpg', 'install.js', 'logo-nav.webp', 'whatsapp-admin.css',
                 'whatsapp-admin.js', 'enrollment-transfer.css', 'enrollment-transfer.js',
                 'students-transfer.js', 'sw-update.js']
@@ -46,6 +46,18 @@ def main():
             for child in sorted(entry.iterdir()):
                 if re.search(r'\.(html|js|css)$', child.name):
                     files[entry.name + '/' + child.name] = ''
+    # Redesigned home pages and the English pages (same selection as
+    # package-static.mjs, which the server-side auto-deploy cannot run: no Node).
+    if (PUBLIC / 'index.html').exists():
+        files['index.html'] = ''
+    if (PUBLIC / 'en').is_dir():
+        for page in sorted((PUBLIC / 'en').rglob('index.html')):
+            files[page.relative_to(PUBLIC).as_posix()] = ''
+    for folder in ('assets/img', 'assets/fonts'):
+        if (PUBLIC / folder).is_dir():
+            for child in sorted((PUBLIC / folder).iterdir()):
+                if child.is_file():
+                    files[folder + '/' + child.name] = ''
     for name in FIXED_ASSETS:
         files['assets/' + name] = ''
     # Every /assets/… a packaged page references must ship with it (see the
@@ -56,6 +68,9 @@ def main():
             continue
         html = (PUBLIC / name).read_text(encoding='utf-8')
         referenced.update(re.findall(r'(?:src|href)=["\']/assets/([^"\'?#]+)', html))
+        if '<!--ps:js-->' in html or '/assets/home.css' in html:
+            referenced.update(re.findall(
+                r'/assets/([\w./-]+\.(?:css|js|woff2|webp|avif|jpe?g|png|svg|ico))(?=[\s"\'?#),])', html))
     added = []
     for rel in sorted(referenced):
         key = 'assets/' + rel
