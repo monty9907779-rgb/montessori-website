@@ -4313,7 +4313,7 @@ ABOUT_LINK = {False: ('<nav aria-label="روابط الموقع">', '<a href="/a
 # Nursery») and the ranking fell from 4 to 34. public/index.html carries the same
 # text for the next full release; on the live page this patch is a no-op once
 # the phrase is in the <title>.
-HOME_TITLE_AR = 'حضانة مونتيسوري وحضانة أطفال في جدة | كوكب الطفل الحر'
+HOME_TITLE_AR = 'حضانة مونتيسوري وحضانة وروضة أطفال في جدة | كوكب الطفل الحر'
 
 def home_title_ar(head):
     m = re.search(r'<title>([^<]*)</title>', head)
